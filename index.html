@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>DTT Tool Download</title>
+</head>
+<body>
+
+<h2>DTT ツール ダウンロード</h2>
+<button id="downloadBtn">index.html をダウンロード</button>
+
+<script>
+// ここに前回の DTT ツール index.html の全文を入れる
+const fileContent = `
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>DTT Full Tool</title>
+<style>
+body { font-family: sans-serif; padding: 20px; }
+button { font-size: 18px; padding: 10px 15px; margin: 5px; }
+#video { width: 300px; margin-top: 10px; }
+.card { border: 1px solid #ccc; padding: 10px; margin: 5px 0; }
+#summary { font-size: 18px; margin-top: 20px; }
+.target-active { background: #cdefff; }
+</style>
+</head>
+<body>
+
+<h2>DTT フル機能ツール</h2>
+
+<div class="card">
+  <h3>対象児情報</h3>
+  名前：<input id="child" placeholder="名前" />
+  <br><br>
+  セッション名：<input id="sessionName" placeholder="例：色カード命名 12/4" />
+</div>
+
+<div class="card">
+  <h3>ターゲット管理</h3>
+  <input id="newTarget" placeholder="例：赤の命名" />
+  <button onclick="addTarget()">追加</button>
+
+  <div id="targets"></div>
+</div>
+
+<div class="card">
+  <h3>教材画像</h3>
+  <input type="file" id="materialFile" accept="image/*">
+  <button onclick="loadImage()">表示</button><br>
+  <img id="material" width="200" style="margin-top:10px;">
+</div>
+
+<div class="card">
+  <h3>録画</h3>
+  <video id="video" autoplay muted></video><br>
+  <button onclick="startRec()">録画開始</button>
+  <button onclick="stopRec()">録画停止</button>
+</div>
+
+<div class="card">
+  <h3>試行記録</h3>
+  <b>試行数：</b> <span id="trialCount">0</span><br><br>
+
+  <button onclick="recordTrial('correct')">○ 正答</button>
+  <button onclick="recordTrial('wrong')">× 誤答</button>
+
+  <br><br>
+  <b>プロンプトレベル</b><br>
+  <button onclick="setPrompt('independent')">独立</button>
+  <button onclick="setPrompt('visual')">視覚</button>
+  <button onclick="setPrompt('verbal')">言語</button>
+  <button onclick="setPrompt('physical')">身体</button>
+
+  <br><br>
+  <b>強化子</b><br>
+  <input id="reinforcer" placeholder="例：ラムネ、おもちゃ" />
+  <select id="reinforcerEffect">
+    <option>High</option>
+    <option>Medium</option>
+    <option>Low</option>
+  </select>
+</div>
+
+<div id="summary" class="card">
+  <h3>リアルタイム成績</h3>
+  正答率：<span id="accuracy">0%</span><br>
+  独立反応率：<span id="indRate">0%</span>
+</div>
+
+<div class="card">
+  <h3>試行ログ</h3>
+  <div id="log"></div>
+</div>
+
+<div class="card">
+  <h3>データ出力</h3>
+  <button onclick="downloadData()">セッションデータ（JSON）を保存</button>
+</div>
+
+<script>
+let mediaRecorder;
+let recordedChunks = [];
+navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+.then(stream => {
+  document.getElementById("video").srcObject = stream;
+  mediaRecorder = new MediaRecorder(stream);
+  mediaRecorder.ondataavailable = e => recordedChunks.push(e.data);
+});
+
+function startRec(){ recordedChunks = []; mediaRecorder.start(); }
+function stopRec(){ mediaRecorder.stop(); }
+
+let targets = [];
+let activeTarget = null;
+
+function addTarget(){
+  let t = document.getElementById("newTarget").value;
+  if(!t) return;
+  targets.push(t);
+  renderTargets();
+}
+
+function selectTarget(i){
+  activeTarget = i;
+  renderTargets();
+}
+
+function renderTargets(){
+  let area = document.getElementById("targets");
+  area.innerHTML = "";
+
+  targets.forEach((t, i)=>{
+    let div = document.createElement("div");
+    div.textContent = t;
+    div.className = (i===activeTarget) ? "target-active" : "";
+    div.style.cursor = "pointer";
+    div.onclick = ()=>selectTarget(i);
+    area.appendChild(div);
+  });
+}
+
+function loadImage(){
+  let file = document.getElementById("materialFile").files[0];
+  if(file){
+    let url = URL.createObjectURL(file);
+    document.getElementById("material").src = url;
+  }
+}
+
+let trials = [];
+let count = 0;
+let promptLevel = null;
+
+function setPrompt(p){ promptLevel = p; }
+
+function recordTrial(result){
+  if(activeTarget === null){
+    alert("ターゲットを選択してください");
+    return;
+  }
+  count++;
+  document.getElementById("trialCount").textContent = count;
+
+  trials.push({
+    trial: count,
+    time: new Date().toLocaleTimeString(),
+    result: result,
+    prompt: promptLevel,
+    target: targets[activeTarget],
+    reinforcer: document.getElementById("reinforcer").value,
+    effect: document.getElementById("reinforcerEffect").value,
+  });
+
+  updateLog();
+  updateStats();
+}
+
+function updateLog(){
+  let log = document.getElementById("log");
+  log.innerHTML = "";
+  trials.forEach(t=>{
+    log.innerHTML += `試行${t.trial}: ${t.target} / ${t.result} / P:${t.prompt} (${t.time})<br>`;
+  });
+}
+
+function updateStats(){
+  let correct = trials.filter(t=>t.result==="correct").length;
+  let accuracy = (correct / trials.length * 100).toFixed(1);
+  document.getElementById("accuracy").textContent = accuracy+"%";
+
+  let independent = trials.filter(t=>t.prompt==="independent").length;
+  let indRate = (independent / trials.length * 100).toFixed(1);
+  document.getElementById("indRate").textContent = indRate+"%";
+}
+
+function downloadData(){
+  let data = {
+    child: document.getElementById("child").value,
+    session: document.getElementById("sessionName").value,
+    date: new Date().toLocaleString(),
+    targets: targets,
+    trials: trials
+  };
+  let blob = new Blob([JSON.stringify(data,null,2)], {type:"application/json"});
+  let url = URL.createObjectURL(blob);
+  let a = document.createElement("a");
+  a.href = url;
+  a.download = "dtt_session.json";
+  a.click();
+}
+</script>
+
+</body>
+</html>
+`;
+
+document.getElementById("downloadBtn").onclick = function(){
+  const blob = new Blob([fileContent], { type: "text/html" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "index.html";
+  a.click();
+};
+</script>
+
+</body>
+</html>
